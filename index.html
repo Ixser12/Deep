@@ -1,0 +1,173 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>DEEP BLUE</title>
+<meta name="claude:search" content="A mobile 3D underwater adventure game in Thai. Swim through five areas, collect items, solve two sequence puzzles and open a letter at the end.">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;500&family=Charm:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#eafcff;--glow:#7ee8f2;--glass:rgba(5,35,62,.72);--sea:#04182e}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--sea);color:var(--ink);font:300 15px/1.6 Mitr,sans-serif}
+canvas{position:fixed;inset:0;touch-action:none}
+button{font:inherit;color:var(--ink);background:var(--glass);border:1px solid #7ee8f266;border-radius:99px;padding:10px 18px;touch-action:none}
+#top{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#top button{pointer-events:auto;padding:6px 12px}
+#info{flex:1;background:var(--glass);border-radius:14px;padding:6px 12px;font-size:13px}
+#o2{height:4px;background:var(--glow);margin-top:4px}
+#joy{position:fixed;left:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:var(--glass);border:1px solid #7ee8f266;touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:var(--glow);opacity:.8;pointer-events:none}
+#pad{position:fixed;right:14px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:64px 64px;gap:8px}
+#pad button{height:56px;padding:0}
+#act{grid-column:span 2;background:#0b7f95}
+#toast{position:fixed;left:20px;right:20px;top:22%;text-align:center;pointer-events:none;text-shadow:0 1px 8px #000;transition:opacity .5s}
+.screen{position:fixed;inset:0;display:flex;overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 22px calc(20px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0a4a6ecc,#020b18f2);z-index:5}
+.box{margin:auto;width:100%;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px}
+h1{font-weight:500;font-size:44px;letter-spacing:6px;line-height:1.1}
+.paper{background:#f8edd8;color:#4a3426;border-radius:6px;padding:28px 22px;text-align:left;font:400 18px/1.9 Charm,serif;box-shadow:0 0 50px #ffe9b066;animation:open 1.4s}
+.paper h2{font-size:22px;margin-bottom:12px}.paper p{margin-bottom:12px}
+@keyframes open{from{opacity:0;transform:scaleY(.1) translateY(80px)}}
+.env{position:relative;flex:none;width:220px;height:140px;margin:70px auto 20px;animation:fly 3s ease-in-out infinite alternate;filter:drop-shadow(0 18px 14px #0008)}
+.env>*{position:absolute;inset:0;background:#e9cfa4}
+.env i{bottom:auto;height:80px;background:#d9b580;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;z-index:3;animation:flap 1.2s 1s forwards}
+.env b{inset:10px 15px;background:#fff8e8;color:#c45;font-size:32px;animation:rise 1.2s 2.1s forwards}
+.env u{clip-path:polygon(0 0,50% 55%,100% 0,100% 100%,0 100%);z-index:2}
+@keyframes fly{from{transform:perspective(700px) rotateY(-24deg) rotateX(10deg)}to{transform:perspective(700px) rotateY(24deg) rotateX(-4deg) translateY(-10px)}}
+@keyframes flap{to{transform:rotateX(180deg);z-index:0}}
+@keyframes rise{to{transform:translateY(-65px)}}
+.hide{display:none!important}
+</style></head><body>
+<div id="hud" class="hide">
+<div id="top"><div id="info"><b id="mis"></b><div id="nav"></div><div id="o2"></div></div><button id="bag">กระเป๋า</button><button id="pause">หยุด</button></div>
+<div id="toast"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="pad"><button id="up">ขึ้น</button><button id="boost">เร่ง</button><button id="down">ลง</button><button id="cam">หันกล้อง</button><button id="act">สำรวจ</button></div>
+</div>
+<div id="scr" class="screen"><div class="box">กำลังโหลดมหาสมุทร… หากค้างนาน ให้เช็กอินเทอร์เน็ตแล้วรีเฟรช</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),KEY='deepblue1';
+const LETTER=`<div class="paper"><h2>ถึงปริญญ์ คนเก่งของเรา</h2><p>มอนิ่งนะคุณ 💗</p><p>วันนี้ก็เป็นวันสอบอีกวันแล้ว ขอให้คุณตั้งใจทำข้อสอบนะ ไม่ต้องกดดันตัวเองมากเกินไป ค่อย ๆ อ่านโจทย์ ค่อย ๆ คิด ทำข้อที่ทำได้ก่อน ถ้าข้อไหนยากก็อย่าเพิ่งตกใจนะ</p><p>เราอยากให้คุณเชื่อมั่นในตัวเอง คุณเก่งกว่าที่คุณคิดอีกนะ ไม่จำเป็นต้องทำทุกอย่างให้สมบูรณ์แบบก็ได้ แค่ทำให้เต็มที่ในแบบของตัวเองก็เก่งมากแล้ว</p><p>อย่าลืมกินข้าวด้วยนะ ดูแลตัวเองดี ๆ ด้วย เราไม่อยากให้คุณเครียดจนลืมพักผ่อน</p><p>ไม่ว่าผลสอบจะออกมาเป็นยังไง เราก็อยากให้คุณภูมิใจในตัวเองนะ เพราะอย่างน้อยคุณก็ได้พยายามอย่างเต็มที่แล้ว</p><p>เราจะคอยเป็นกำลังใจให้คุณอยู่ตรงนี้เสมอนะ</p><p>ตั้งใจสอบนะคนเก่ง ขอให้ทำข้อสอบได้ทุกข้อเลย</p><p>รักนะคะ เลิ้ปยูค่ะ💕</p><p style="text-align:right">With love,<br>U-O</p></div><p>GOOD LUCK ON YOUR EXAM, PRIN.</p>`;
+// item: [ชื่อ, ข้อความ, x, y, z]  seq = ต้องเก็บตามลำดับ
+const A=[
+{n:'จุดเริ่มต้น',c:0x0b5c86,m:'เก็บเข็มทิศ แล้วเปิดเครื่องนำทาง',seq:1,i:[['เข็มทิศโบราณ','เข็มชี้ลงไปยังเมืองใต้ทะเล',-10,3,4],['เครื่องนำทาง','สัญญาณแรก: “มีบางอย่างรอให้ค้นพบ”',8,4,-10]]},
+{n:'เมืองที่จมหาย',c:0x083a68,m:'หาพลังงาน 3 ชิ้น แล้วเปิดเครื่องสื่อสาร',seq:0,i:[['พลังงานชิ้นที่ 1','แสงอุ่นจากหอคอย',-15,7,-4],['พลังงานชิ้นที่ 2','แสงจากซากตลาด',14,3,2],['พลังงานชิ้นที่ 3','แสงบนยอดตึก',3,12,-17],['เครื่องสื่อสาร','เสียงบันทึก: “ยิ่งลึก ยิ่งสงบ ตามแสงสีฟ้าไป”',0,2,-4]],last:1},
+{n:'สวนสีคราม',c:0x065a66,m:'ปลุกดอกไม้เรืองแสง: ฟ้า → ชมพู → ทอง',seq:1,i:[['ดอกสีฟ้า','ดอกแรกตื่นแล้ว',-13,2,-8,0x44ccff],['ดอกสีชมพู','แมงกะพรุนว่ายมาทักทาย',12,6,-12,0xff77bb],['ดอกสีทอง','ทางลับไปสถานีวิจัยเปิดออก',-2,9,10,0xffcc44]]},
+{n:'สถานีร้าง',c:0x102c48,m:'หาบัตร อ่านบันทึก แล้วสับสวิตช์ แดง → เขียว → ลิฟต์',seq:1,i:[['บัตรผ่าน','บัตรของนักวิจัย',11,3,7],['บันทึกวิจัย','“เราไม่ได้หายไปไหน เราพบที่ที่แสงกลับมา วงจรไฟ: แดงก่อนเขียว”',-12,5,-3],['สวิตช์แดง','ไฟสำรองติดแล้ว',14,4,-12,0xff4444],['สวิตช์เขียว','ไฟทั้งสถานีกลับมา',-14,4,-14,0x44ff77],['ลิฟต์','ประตูสู่แสงสุดท้ายเปิดแล้ว',0,3,-20]]},
+{n:'ที่ที่แสงกลับมา',c:0x1686a8,m:'ว่ายไปหาแคปซูลเรืองแสง',seq:0,i:[['แคปซูลแสง','',0,4,-10,0xffe9a0]]}];
+
+let S={a:0,g:[],inv:[],done:0},mute=0;
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)));mute=+localStorage.getItem(KEY+'m')||0}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'m',mute)}catch(e){}};
+
+let ac,vol;
+function audio(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();vol=ac.createGain();vol.connect(ac.destination);
+[110,164.8,220.5].forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.025;o.connect(g);g.connect(vol);o.start()})}ac.resume();vol.gain.value=mute?0:1}catch(e){}}
+function ding(f=660){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.8);o.connect(g);g.connect(vol);o.start();o.stop(ac.currentTime+.8)}
+
+let R,scene,cam,me,world,items=[],fish=[],bub,yaw=0,pit=.3,play=0,o2=100,jx=0,jy=0,held={},T=0;
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a);
+function mesh(geo,color,x,y,z,glow,op,par=world){const m=new THREE.Mesh(geo,glow?new THREE.MeshBasicMaterial({color,transparent:op<1,opacity:op||1,depthWrite:!(op<1)}):new THREE.MeshPhongMaterial({color,shininess:60,flatShading:true}));m.position.set(x,y,z);par.add(m);return m}
+function init(){
+R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);document.body.prepend(R.domElement);
+scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,200);
+scene.add(new THREE.HemisphereLight(0xbdf4ff,0x0a2030,.75));const sun=new THREE.DirectionalLight(0xfff2d8,.8);sun.position.set(8,20,10);scene.add(sun);
+me=new THREE.Group();scene.add(me);
+mesh(new THREE.CylinderGeometry(.45,.35,1.4,10),0xff8a5c,0,0,0,0,1,me);
+mesh(new THREE.SphereGeometry(.48,14,10),0xf4d6c0,0,1.1,0,0,1,me);
+mesh(new THREE.SphereGeometry(.3,10,8),0x7ee8f2,0,1.12,-.32,1,.8,me);
+mesh(new THREE.CylinderGeometry(.2,.2,1,8),0xcfd8dc,0,.1,.5,0,1,me);
+me.legs=[-.22,.22].map(x=>{const l=mesh(new THREE.BoxGeometry(.25,.9,.15),0x123a55,x,-1.1,0,0,1,me);mesh(new THREE.ConeGeometry(.28,.6,4),0xffc94d,0,-.65,0,0,1,l).rotation.x=3.14;return l});
+[-.55,.55].forEach(x=>mesh(new THREE.CylinderGeometry(.11,.09,.9,6),0xff8a5c,x,.1,0,0,1,me).rotation.z=x*.7);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+}
+function build(){
+const d=A[S.a];if(world){world.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()});scene.remove(world)}
+world=new THREE.Group();scene.add(world);scene.background=new THREE.Color(d.c);scene.fog=new THREE.Fog(d.c,15,70);
+mesh(new THREE.CircleGeometry(60,32),0x6b7f73,0,-.5,0).rotation.x=-1.57;
+for(let i=0;i<60;i++){const a=rnd(0,6.28),r=rnd(12,38),x=Math.cos(a)*r,z=Math.sin(a)*r,h=rnd(1,4),col=[0xff7f8e,0xffb366,0x9d7bea,0x3fc9a8][i%4];
+if(S.a==1&&i%2){const H=h*5;mesh(new THREE.BoxGeometry(3,H,3),0x476e8c,x,H/2,z);mesh(new THREE.BoxGeometry(3.1,.3,3.1),0x7ee8f2,x,H*.7,z,1)}
+else if(S.a==3&&i%2)mesh(new THREE.CylinderGeometry(.7,.7,12,8),0x8aa4b0,x,5,z);
+else if(S.a==2&&i%2){mesh(new THREE.CylinderGeometry(.08,.15,h,5),0x2a8c6a,x,h/2,z);mesh(new THREE.SphereGeometry(.5,8,6),col,x,h,z,1)}
+else{mesh(new THREE.DodecahedronGeometry(h*.35),0x50687a,x,0,z);for(let b=-1;b<2;b++){const s=mesh(new THREE.CylinderGeometry(.08,.22,h,6),col,x+b*h*.25,h/2,z);s.rotation.z=-b*.5;mesh(new THREE.SphereGeometry(.2,6,5),col,x+b*h*.5,h*.95,z)}}}
+for(let i=0;i<7;i++)mesh(new THREE.CylinderGeometry(.5,3,40,8,1,true),0xbff6ff,rnd(-25,25),16,rnd(-30,10),1,.07).rotation.z=.25;
+if(S.a==4)mesh(new THREE.SphereGeometry(30,20,10,0,6.29,0,1.57),0x9ff0ff,0,0,0,1,.18).material.wireframe=true;
+fish=[];for(let i=0;i<24;i++){const f=mesh(new THREE.ConeGeometry(.25,.9,5),i%3?0xffd27a:0x8fe3ff,0,0,0);f.geometry.rotateX(1.57);f.t=mesh(new THREE.ConeGeometry(.25,.45,3),0xff9d6c,0,0,-.6,0,1,f);f.t.geometry.rotateX(1.57);f.u=[rnd(0,6),rnd(6,25),rnd(3,13),rnd(.1,.4)];fish.push(f)}
+if(S.a==2||S.a==4)for(let i=0;i<10;i++){const j=mesh(new THREE.SphereGeometry(.8,10,8,0,6.29,0,1.6),0xd9a8ff,rnd(-20,20),rnd(5,13),rnd(-25,8),1,.55);j.jy=j.position.y;for(let n=0;n<6;n++)mesh(new THREE.CylinderGeometry(.03,.01,1.8,4),0xf0d0ff,Math.cos(n)*.5,-1,Math.sin(n)*.5,1,.6,j)}
+const p=new Float32Array(900);for(let i=0;i<900;i+=3){p[i]=rnd(-35,35);p[i+1]=rnd(0,20);p[i+2]=rnd(-35,35)}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));world.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcffaff,size:.12})));
+bub=V(6,2,12);mesh(new THREE.TorusGeometry(1,.15,8,20),0xffffff,6,2,12,1);
+bubbles=[...Array(12)].map((_,i)=>mesh(new THREE.SphereGeometry(.08+i%3*.05,8,6),0xffffff,6+Math.cos(i)*.8,0,12+Math.sin(i)*.8,1,.6));
+items=d.i.map((q,k)=>{const o=new THREE.Group();o.position.set(q[2],q[3],q[4]);world.add(o);model(o,K[S.a][k],q[5]||0x7ffff0);mesh(new THREE.SphereGeometry(1.7,16,12),q[5]||0x7ffff0,0,0,0,1,.14,o);o.ring=mesh(new THREE.TorusGeometry(1.9,.04,6,40),0xbffcff,0,0,0,1,.8,o);o.q=q;o.k=k;o.visible=!S.g.includes(k);mesh(new THREE.CircleGeometry(1.2,20),0,q[2],-.4,q[4],1,.35).rotation.x=-1.57;return o});
+me.position.set(0,4,18);yaw=0;o2=100;hud();toast(`${d.n}<br>${d.m}<br>วงแหวนสีขาวคือจุดเติมอากาศ`)}
+let bubbles=[];
+const K=[['compass','device'],['crystal','crystal','crystal','device'],['flower','flower','flower'],['card','doc','switch','switch','lift'],['capsule']];
+function model(o,k,c){const G=THREE,M=(g,col,x=0,y=0,z=0,gl,op=1)=>mesh(g,col,x,y,z,gl,op,o),B=(w,h,d,col,x,y,z,gl)=>M(new G.BoxGeometry(w,h,d),col,x,y,z,gl),C=(a,b,h,col,x,y,z)=>M(new G.CylinderGeometry(a,b,h,16),col,x,y,z),Q=(r,col,x,y,z,gl)=>M(new G.SphereGeometry(r,12,8),col,x,y,z,gl);
+if(k=='compass'){C(.9,.9,.3,0xb8863b).rotation.x=1.57;C(.72,.72,.34,0xf5ecd0).rotation.x=1.57;M(new G.TorusGeometry(.9,.12,10,28),0xe0b050);M(new G.ConeGeometry(.14,.65,4),0xd9363e,0,.32,.25);M(new G.ConeGeometry(.14,.65,4),0x24466b,0,-.32,.25).rotation.z=3.14}
+else if(k=='device'){B(1.4,1,.7,0x56788c);B(1,.6,.05,c,0,.05,.38,1);C(.05,.05,.9,0xd0d8dc,.45,.9,0);Q(.14,0xff6655,.45,1.35,0,1);[-.3,0,.3].forEach(x=>Q(.08,0xffd060,x,-.38,.37))}
+else if(k=='crystal'){M(new G.OctahedronGeometry(.7),c,0,.2).scale.y=1.6;[-.6,.6].forEach(x=>M(new G.OctahedronGeometry(.35),0x9fd8ff,x,-.4).rotation.z=-x);C(.8,1,.3,0x4a6070,0,-.9,0)}
+else if(k=='flower'){C(.08,.12,1.3,0x2f9e70,0,-.7,0);for(let n=0;n<8;n++){const a=n*.785,p=Q(.4,c,Math.cos(a)*.6,.1,Math.sin(a)*.6);p.scale.set(1.3,.3,.7);p.rotation.set(0,-a,.45)}Q(.32,0xfff2a0,0,.15,0,1)}
+else if(k=='card'){B(1.6,1,.1,0xe8f4f8);B(1.6,.22,.12,0x1d6fa5,0,.25,0);B(.35,.28,.13,0xe0b050,-.45,-.15,0)}
+else if(k=='doc'){B(1.1,1.4,.36,0x8a4f3d);B(1.04,1.3,.28,0xf5ecd0,.08,0,0);B(1.14,1.44,.08,0xa3624c,0,0,.2);B(.6,.18,.02,0xe0b050,0,.3,.26)}
+else if(k=='switch'){B(1.1,1.4,.4,0x566a78);const l=C(.09,.09,1,0xd0d8dc,0,.25,.4);l.rotation.x=.7;Q(.25,c,0,.65,.75,1);B(.5,.12,.05,0x222c33,0,-.45,.22)}
+else if(k=='lift'){[-.9,.9].forEach(x=>C(.14,.14,2.4,0xaabbc4,x,0,0));B(2.1,.3,.5,0x56788c,0,1.3,0);[-.4,.4].forEach(x=>B(.74,2.2,.14,0x7895a6,x,0,0));Q(.14,c,0,1.3,.35,1)}
+else{C(1,1.2,.4,0xb8863b,0,-1.2,0);C(.7,.9,.3,0xb8863b,0,1.2,0);M(new G.CylinderGeometry(.85,.85,2.1,24,1,true),0xcffcff,0,0,0,1,.25);B(.9,.6,.08,0xfff3d6);Q(.13,0xff5c7a,0,0,.1,1)}}
+let tt;function toast(h){$('toast').innerHTML=h;$('toast').style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>$('toast').style.opacity=0,4500)}
+function hud(){$('mis').textContent=`${S.a+1}/5 ${A[S.a].n} (${S.g.length}/${A[S.a].i.length})`}
+// ของที่เก็บได้ตอนนี้: ตามลำดับ หรือชิ้นสุดท้ายต้องรอชิ้นอื่นครบ
+function ok(k){const d=A[S.a];if(d.seq)return k==S.g.length;return !d.last||k<d.i.length-1||S.g.length==k}
+function near(){return items.find(o=>o.visible&&o.position.distanceTo(me.position)<4)}
+function interact(){const o=near();if(!play)return;if(!o)return toast('เข้าใกล้ผลึกเรืองแสงอีกนิด');
+if(!ok(o.k))return toast('ยังไม่ถึงคิวชิ้นนี้<br>'+A[S.a].m);
+if(S.a==4){S.done=1;save();ding(880);return finale()}
+o.visible=false;S.g.push(o.k);S.inv.push([o.q[0],o.q[1]]);ding(520+S.g.length*110);hud();toast(`<b>${o.q[0]}</b><br>${o.q[1]}`);
+if(S.g.length==A[S.a].i.length){play=0;setTimeout(()=>screen(`<h2>ภารกิจสำเร็จ</h2><p>${o.q[1]}</p>`,[['ว่ายไปต่อ',()=>{resume();build()}]]),900);S.a++;S.g=[]}
+save()}
+function screen(html,btns){play=0;jx=jy=0;held={};$('knob').style.transform='';const s=$('scr');s.className='screen';s.innerHTML=`<div class="box">${html}</div>`;s.scrollTop=0;
+btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{audio();f()};s.firstChild.append(b)})}
+function resume(){$('scr').className='hide';$('hud').className='';play=1}
+function start(){if(S.done)return letter();resume();build()}
+function menu(){$('hud').className='hide';const has=S.a||S.g.length||S.done;
+screen('<h1>DEEP<br>BLUE</h1><p>การเดินทางเพื่อคุณ</p>',[[has?'เล่นต่อ':'เริ่มการเดินทาง',start],...(S.done?[['กลับมาอ่านจดหมายอีกครั้ง',letter]]:[]),['ตั้งค่า',()=>settings(menu)],['เกี่ยวกับการเดินทางนี้',()=>screen('<p>ใต้มหาสมุทรมีบางอย่างรอให้ค้นพบ สำรวจ 5 พื้นที่แล้วตามแสงไปให้ถึงปลายทาง</p><p>ลากครึ่งจอเพื่อหมุนกล้อง ใช้วงกลมซ้ายล่างเพื่อว่าย</p>',[['กลับ',menu]])]])}
+function settings(back){screen('<h2>ตั้งค่า</h2>',[[mute?'เปิดเสียง':'ปิดเสียง',()=>{mute^=1;save();audio();settings(back)}],['เริ่มใหม่ทั้งหมด',()=>screen('<p>ลบความคืบหน้าทั้งหมดใช่ไหม</p>',[['ใช่ ลบเลย',()=>{S={a:0,g:[],inv:[],done:0};save();menu()}],['ยกเลิก',()=>settings(back)]])],['กลับ',back]])}
+function finale(){play=0;toast('คุณเดินทางมาไกล เพื่อตามหาบางอย่างที่พิเศษ');
+setTimeout(()=>screen('<p>บางทีการค้นพบที่สวยที่สุด อาจไม่ใช่สิ่งที่อยู่ใต้มหาสมุทร…</p><p>…แต่เป็นใครสักคนที่เราอยากทำให้ยิ้มได้</p><div class="env"><i></i><b>♥</b><u></u></div>',[['เปิดจดหมาย',letter]]),2500)}
+function letter(){$('hud').className='hide';screen(LETTER,[['กลับมาอ่านจดหมายอีกครั้ง',letter],['กลับหน้าหลัก',menu]])}
+
+function hold(id,k){const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held[k]=0}
+function controls(){
+const j=$('joy');let jid=null,lid=null,lx,ly;
+const mv=e=>{if(e.pointerId!==jid)return;const r=j.getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45,l=Math.max(1,Math.hypot(x,y));jx=x/l;jy=y/l;$('knob').style.transform=`translate(${jx*35}px,${jy*35}px)`};
+j.onpointerdown=e=>{jid=e.pointerId;j.setPointerCapture(jid);mv(e)};j.onpointermove=mv;
+j.onpointerup=j.onpointercancel=()=>{jid=null;jx=jy=0;$('knob').style.transform=''};
+const c=R.domElement;c.onpointerdown=e=>{lid=e.pointerId;lx=e.clientX;ly=e.clientY;c.setPointerCapture(lid)};
+c.onpointermove=e=>{if(e.pointerId!==lid)return;yaw-=(e.clientX-lx)*.007;pit=Math.max(-.3,Math.min(1,pit+(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY};
+c.onpointerup=c.onpointercancel=()=>lid=null;
+hold('up','u');hold('down','d');hold('boost','b');
+$('act').onclick=interact;
+// หันกล้องไปหาเป้าหมายถัดไป
+$('cam').onclick=()=>{const t=target();if(t)yaw=Math.atan2(me.position.x-t.position.x,me.position.z-t.position.z)};
+$('pause').onclick=()=>screen('<h2>พักก่อนนะ</h2>',[['เล่นต่อ',resume],['ตั้งค่า',()=>settings($('pause').onclick)],['กลับหน้าหลัก',menu]]);
+$('bag').onclick=()=>{screen('<h2>กระเป๋า</h2>'+(S.inv.map(v=>`<p><b>${v[0]}</b><br>${v[1]}</p>`).join('')||'<p>ยังว่างอยู่ ลองเก็บผลึกเรืองแสงดู</p>'),[['ปิด',resume]])}}
+function target(){return items.find(o=>o.visible&&ok(o.k))}
+let last=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000||0);last=now;T+=dt;
+if(play){const s=(held.b?14:7)*dt,sn=Math.sin(yaw),cs=Math.cos(yaw),p=me.position;
+p.x+=(jx*cs+jy*sn)*s;p.z+=(-jx*sn+jy*cs)*s;p.y+=((held.u||0)-(held.d||0))*s;
+p.y=Math.max(1,Math.min(16,p.y));const r=Math.hypot(p.x,p.z);if(r>30){p.x*=30/r;p.z*=30/r}
+if(jx||jy)me.rotation.y=Math.atan2(-(jx*cs+jy*sn),-(-jx*sn+jy*cs));
+me.rotation.x=jx||jy?-.5:0;
+o2-=dt*(held.b?1.2:.5);if(p.distanceTo(bub)<3)o2=100;
+if(o2<=0){p.set(6,3,12);o2=100;toast('อากาศใกล้หมด พากลับมาเติมให้แล้ว')}
+$('o2').style.width=o2+'%';
+const t=target();if(t){const dx=t.position.x-p.x,dz=t.position.z-p.z,f=-dx*sn-dz*cs,q=dx*cs-dz*sn,h=t.position.y-p.y;
+$('nav').textContent=`เป้าหมาย ${Math.round(t.position.distanceTo(p))} ม. ${Math.abs(q)>Math.abs(f)?(q>0?'ทางขวา':'ทางซ้าย'):(f>0?'ข้างหน้า':'ข้างหลัง')}${h>2?' ด้านบน':h<-2?' ด้านล่าง':''}`}
+const n=near();$('act').textContent=n?'สำรวจ: '+n.q[0]:'สำรวจ'}
+items.forEach(o=>{o.rotation.y=T*.8;o.position.y=o.q[3]+Math.sin(T*2+o.k)*.25;o.ring.rotation.x=T*1.3});
+me.legs.forEach((l,i)=>l.rotation.x=Math.sin(T*(jx||jy?10:3)+i*3.14)*.5);
+bubbles.forEach((b,i)=>b.position.y=(T*2+i*.7)%8);
+fish.forEach(f=>{const[a,r,y,v]=f.u,t=a+T*v;f.position.set(Math.cos(t)*r,y+Math.sin(T+a),Math.sin(t)*r);f.rotation.y=-t;f.t.rotation.y=Math.sin(T*9+a)*.6});
+world.children.forEach(o=>{if(o.jy){o.position.y=o.jy+Math.sin(T+o.position.x);o.scale.y=1+Math.sin(T*3+o.position.x)*.18}});
+const p=me.position;cam.position.set(p.x+Math.sin(yaw)*Math.cos(pit)*9,Math.max(.5,p.y+1+Math.sin(pit)*9),p.z+Math.cos(yaw)*Math.cos(pit)*9);cam.lookAt(p.x,p.y+1,p.z);
+R.render(scene,cam)}
+try{init();controls();build();menu();requestAnimationFrame(loop)}
+catch(e){screen('<p>เครื่องหรือเบราว์เซอร์นี้แสดงภาพ 3 มิติไม่ได้ ลองรีเฟรช หรือเปิดใน Safari/Chrome</p>',[['ลองอีกครั้ง',()=>location.reload()],['ข้ามไปอ่านจดหมาย',letter]])}
+</script></body></html>
